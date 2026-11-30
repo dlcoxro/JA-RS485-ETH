@@ -9,7 +9,7 @@
           "access_code": "Access code"
         },
         "data_description": {
-          "port": "Serial device of the RS-485 converter, e.g. /dev/serial/by-id/usb-... (recommended) or /dev/ttyUSB0.",
+          "port": "Serial device of the RS-485 converter, e.g. /dev/serial/by-id/usb-... (recommended) or /dev/ttyUSB0, or a network converter in transparent (raw TCP) mode as socket://IP:port, e.g. socket://192.168.1.200:4196.",
           "access_code": "User code, with prefix if your system uses prefixes (e.g. 1*1234). Use a dedicated code with only the permissions it needs."
         }
       },
@@ -21,7 +21,7 @@
           "access_code": "Access code"
         },
         "data_description": {
-          "port": "Serial device of the RS-485 converter, e.g. /dev/serial/by-id/usb-... (recommended) or /dev/ttyUSB0.",
+          "port": "Serial device of the RS-485 converter, e.g. /dev/serial/by-id/usb-... (recommended) or /dev/ttyUSB0, or a network converter in transparent (raw TCP) mode as socket://IP:port, e.g. socket://192.168.1.200:4196.",
           "access_code": "User code, with prefix if your system uses prefixes (e.g. 1*1234)."
         }
       }
@@ -68,10 +68,12 @@
           "control_mode": "Section control type",
           "control_sections": "Controllable sections (empty = all visible)",
           "allow_pg_control": "Allow PG output control",
-          "control_pgs": "Controllable PG outputs (empty = all visible)"
+          "control_pgs": "Controllable PG outputs (empty = all visible)",
+          "resync_minutes": "Full state resync interval"
         },
         "data_description": {
-          "impulse_pgs": "PG outputs configured as impulse in F-Link (they switch off by themselves after the set time). Created as a button entity in HA (press = PGON) instead of a switch. Supports ranges, e.g. 8-12."
+          "impulse_pgs": "PG outputs configured as impulse in F-Link (they switch off by themselves after the set time). Created as a button entity in HA (press = PGON) instead of a switch. Supports ranges, e.g. 8-12.",
+          "resync_minutes": "How often STATE, PGSTATE, PRFSTATE and FLAGS are re-queried (1-30 min, default 5). Queries are sent without the access code and leave no entry in the panel event log. Keep it shorter than the JA-121T fault period set in F-Link, otherwise the module reports a communication fault."
         }
       }
     },

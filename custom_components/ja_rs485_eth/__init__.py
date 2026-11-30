@@ -20,6 +20,8 @@ from .const import (
     ATTR_ZONE_ID,
     CONF_ACCESS_CODE,
     CONF_PORT,
+    CONF_RESYNC_MINUTES,
+    DEFAULT_RESYNC_MINUTES,
     DOMAIN,
     EVENT_ALARM,
     MAX_PG,
@@ -121,7 +123,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except RuntimeError:
             pass
 
-    client = JaRs485Client(port, access_code, on_update=_on_update, on_event=_on_event)
+    resync_s = 60.0 * float(
+        entry.options.get(CONF_RESYNC_MINUTES, DEFAULT_RESYNC_MINUTES)
+    )
+    client = JaRs485Client(
+        port,
+        access_code,
+        on_update=_on_update,
+        on_event=_on_event,
+        resync_interval=resync_s,
+    )
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = client
     client.start()
 

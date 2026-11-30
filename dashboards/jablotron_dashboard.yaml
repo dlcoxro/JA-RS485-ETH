@@ -63,7 +63,7 @@ views:
       - type: custom:auto-entities
         card:
           type: entities
-          title: Stav sekcí
+          title: Section states
         filter:
           include:
             - domain: sensor

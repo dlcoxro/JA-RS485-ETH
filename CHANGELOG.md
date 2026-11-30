@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.3-eth.1 (JA-RS485-ETH fork)
+
+- Port may be a pyserial URL (`socket://IP:port`) for RS-485 to Ethernet converters.
+- Read queries (STATE, PGSTATE, PRFSTATE, FLAGS) sent without the access code: no entries in the panel event log.
+  Setup validation also runs without the code.
+- Connection sensor and entity availability follow the data from the JA-121T (60 s window); the link is reopened
+  after 180 s of silence. Heartbeat `OK` lines are kept out of the diagnostics line buffer.
+- FLAGS queried on connect and at every resync.
+- Resync interval configurable in options (1-30 min, default 5).
+- Domain renamed to `ja_rs485_eth`; manifest points to the fork.
+
 ## 0.3.3
 
 - Dropped the `pyserial` requirement from the manifest: Home Assistant 2026.11

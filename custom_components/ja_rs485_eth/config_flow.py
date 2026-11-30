@@ -16,6 +16,9 @@ from homeassistant.components.file_upload import process_uploaded_file
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     FileSelector,
     FileSelectorConfig,
     SelectOptionDict,
@@ -27,7 +30,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .client import BAUDRATE
+from .client import open_port
 from .flink_import import FlinkImport, PG_KIND, compress_ranges, parse_flink_export
 from .const import (
     CONF_ACCESS_CODE,
@@ -40,6 +43,10 @@ from .const import (
     CONF_PERIPHERALS,
     CONF_PG_OUTPUTS,
     CONF_PORT,
+    CONF_RESYNC_MINUTES,
+    DEFAULT_RESYNC_MINUTES,
+    MAX_RESYNC_MINUTES,
+    MIN_RESYNC_MINUTES,
     CONF_SECTIONS,
     CONTROL_FULL,
     CONTROL_MODES,
@@ -86,24 +93,21 @@ def _list_serial_ports() -> list[SelectOptionDict]:
 
 
 def _validate_connection(port: str, access_code: str) -> None:
-    """Open the port, query STATE and check the panel's answer (executor job)."""
+    """Open the port, query STATE and check the panel's answer (executor job).
+
+    The query is sent without the access code (reads need none), so the
+    validation leaves no entry in the panel event log. The code itself is
+    only format-checked here; the panel checks it on the first action.
+    """
     try:
-        ser = serial.Serial(
-            port=port,
-            baudrate=BAUDRATE,
-            bytesize=serial.EIGHTBITS,
-            parity=serial.PARITY_NONE,
-            stopbits=serial.STOPBITS_ONE,
-            timeout=1,
-            write_timeout=2,
-        )
+        ser = open_port(port, 1, 2)
     except (serial.SerialException, OSError, ValueError) as err:
         _LOGGER.warning("Cannot open serial port %s: %s", port, err)
         raise CannotConnect(str(err)) from err
 
     try:
         ser.reset_input_buffer()
-        ser.write(f"{access_code} STATE\n".encode("ascii"))
+        ser.write(b"STATE\n")
         ser.flush()
         deadline = time.monotonic() + VALIDATE_TIMEOUT_S
         seen: list[str] = []
@@ -174,7 +178,7 @@ def _clean_id_list(values: list[str], max_value: int, min_value: int = 1) -> lis
 
 
 class JaRs485ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Config flow pro JA-RS485 (Jablotron JA-121T)."""
+    """Config flow for JA-RS485-ETH (Jablotron JA-121T)."""
 
     VERSION = 2
 
@@ -421,6 +425,17 @@ class JaRs485OptionsFlow(config_entries.OptionsFlow):
                     CONF_CONTROL_PGS: _clean_id_list(
                         user_input.get(CONF_CONTROL_PGS, []), MAX_PG
                     ),
+                    CONF_RESYNC_MINUTES: int(
+                        min(
+                            MAX_RESYNC_MINUTES,
+                            max(
+                                MIN_RESYNC_MINUTES,
+                                user_input.get(
+                                    CONF_RESYNC_MINUTES, DEFAULT_RESYNC_MINUTES
+                                ),
+                            ),
+                        )
+                    ),
                 }
             )
 
@@ -513,6 +528,18 @@ class JaRs485OptionsFlow(config_entries.OptionsFlow):
                         multiple=True,
                         custom_value=True,
                         mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Optional(
+                    CONF_RESYNC_MINUTES,
+                    default=options.get(CONF_RESYNC_MINUTES, DEFAULT_RESYNC_MINUTES),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=MIN_RESYNC_MINUTES,
+                        max=MAX_RESYNC_MINUTES,
+                        step=1,
+                        unit_of_measurement="min",
+                        mode=NumberSelectorMode.BOX,
                     )
                 ),
             }

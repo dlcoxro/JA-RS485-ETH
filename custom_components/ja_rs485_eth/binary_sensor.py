@@ -71,7 +71,16 @@ class JaBusConnectionSensor(JaRs485Entity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return self._client.connected
+        # On only while the JA-121T itself is talking (its periodic OK / PRFSTATE
+        # lines), not merely while the serial port or TCP socket is open.
+        return self._client.alive
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {
+            "port_open": self._client.connected,
+            "last_data_age_s": self._client.last_data_age,
+        }
 
 
 class JaPeripheralBinarySensor(JaRs485Entity, BinarySensorEntity):

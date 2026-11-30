@@ -1,6 +1,6 @@
 """Device triggers — pick Jablotron alarms in the UI automation editor.
 
-Wraps the ja_rs485_alarm event so an intruder/fire/panic alarm (optionally
+Wraps the ja_rs485_eth_alarm event so an intruder/fire/panic alarm (optionally
 filtered to one section) can be selected as a device trigger without writing
 an event trigger by hand.
 """
@@ -16,7 +16,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.helpers.trigger import TriggerActionType, TriggerInfo
 from homeassistant.helpers.typing import ConfigType
 
-from .const import EVENT_ALARM, MAX_SECTION
+from .const import DOMAIN, EVENT_ALARM, MAX_SECTION
 
 CONF_SECTION = "section"
 
@@ -40,7 +40,7 @@ async def async_get_triggers(
         {
             CONF_PLATFORM: "device",
             CONF_DEVICE_ID: device_id,
-            CONF_DOMAIN: "ja_rs485",
+            CONF_DOMAIN: DOMAIN,
             CONF_TYPE: trigger_type,
         }
         for trigger_type in TRIGGER_TYPES
@@ -68,7 +68,7 @@ async def async_attach_trigger(
     action: TriggerActionType,
     trigger_info: TriggerInfo,
 ) -> CALLBACK_TYPE:
-    """Attach as an event trigger on ja_rs485_alarm (alarm start only)."""
+    """Attach as an event trigger on ja_rs485_eth_alarm (alarm start only)."""
     event_data: dict = {"active": True}
     if config[CONF_TYPE] != "any_alarm":
         event_data["type"] = config[CONF_TYPE].removesuffix("_alarm")

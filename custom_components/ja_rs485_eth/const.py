@@ -1,6 +1,6 @@
 """Constants for the JA-RS485 integration."""
 
-DOMAIN = "ja_rs485"
+DOMAIN = "ja_rs485_eth"
 
 CONF_PORT = "port"
 CONF_ACCESS_CODE = "access_code"
@@ -24,6 +24,14 @@ CONF_CONTROL_MODE = "control_mode"          # section control: full|arm_only|non
 CONF_CONTROL_SECTIONS = "control_sections"  # [] = all visible sections
 CONF_ALLOW_PG_CONTROL = "allow_pg_control"  # bool, default True
 CONF_CONTROL_PGS = "control_pgs"            # [] = all visible PGs
+
+# Full state re-query period (STATE, PGSTATE, PRFSTATE, FLAGS), in minutes.
+# Queries are sent without the access code, so they leave no entry in the
+# panel event log; they also keep the JA-121T out of its communication fault.
+CONF_RESYNC_MINUTES = "resync_minutes"
+DEFAULT_RESYNC_MINUTES = 5
+MIN_RESYNC_MINUTES = 1
+MAX_RESYNC_MINUTES = 30
 
 CONTROL_FULL = "full"
 CONTROL_ARM_ONLY = "arm_only"

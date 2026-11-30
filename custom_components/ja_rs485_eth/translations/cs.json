@@ -9,7 +9,7 @@
           "access_code": "Přístupový kód"
         },
         "data_description": {
-          "port": "Sériové zařízení převodníku RS-485, např. /dev/serial/by-id/usb-... (doporučeno) nebo /dev/ttyUSB0.",
+          "port": "Sériové zařízení převodníku RS-485, např. /dev/serial/by-id/usb-... (doporučeno) nebo /dev/ttyUSB0. Síťový převodník v transparentním režimu (raw TCP): socket://IP:port, např. socket://192.168.1.200:4196.",
           "access_code": "Uživatelský kód, s prefixem pokud jej systém používá (např. 1*1234). Doporučujeme vyhradit kód pouze s potřebnými oprávněními."
         }
       },
@@ -21,7 +21,7 @@
           "access_code": "Přístupový kód"
         },
         "data_description": {
-          "port": "Sériové zařízení převodníku RS-485, např. /dev/serial/by-id/usb-... (doporučeno) nebo /dev/ttyUSB0.",
+          "port": "Sériové zařízení převodníku RS-485, např. /dev/serial/by-id/usb-... (doporučeno) nebo /dev/ttyUSB0. Síťový převodník v transparentním režimu (raw TCP): socket://IP:port, např. socket://192.168.1.200:4196.",
           "access_code": "Uživatelský kód, s prefixem pokud jej systém používá (např. 1*1234)."
         }
       }
@@ -68,10 +68,12 @@
           "control_mode": "Typ ovládání sekcí",
           "control_sections": "Ovladatelné sekce (prázdné = všechny viditelné)",
           "allow_pg_control": "Povolit ovládání PG výstupů",
-          "control_pgs": "Ovladatelné PG výstupy (prázdné = všechny viditelné)"
+          "control_pgs": "Ovladatelné PG výstupy (prázdné = všechny viditelné)",
+          "resync_minutes": "Interval plné resynchronizace stavu"
         },
         "data_description": {
-          "impulse_pgs": "PG výstupy nakonfigurované v F-Linku jako impuls (samy se vypnou po nastaveném čase). V HA se vytvoří jako tlačítko (stisk = PGON) místo přepínače. Podporuje rozsahy, např. 8-12."
+          "impulse_pgs": "PG výstupy nakonfigurované v F-Linku jako impuls (samy se vypnou po nastaveném čase). V HA se vytvoří jako tlačítko (stisk = PGON) místo přepínače. Podporuje rozsahy, např. 8-12.",
+          "resync_minutes": "Jak často se znovu dotazuje STATE, PGSTATE, PRFSTATE a FLAGS (1–30 min, výchozí 5). Dotazy se posílají bez přístupového kódu a nezapisují se do historie událostí ústředny. Interval musí být kratší než doba poruchy JA-121T nastavená v F-Linku."
         }
       }
     },

@@ -1,7 +1,14 @@
 """Threaded serial client for the Jablotron JA-121T RS-485 bus interface.
 
 Protocol reference: Jablotron manual MNN51111 (JA-121T).
-ASCII, 9600 Bd, 8N1. Command syntax: "<access code> <COMMAND> [args]" + LF.
+ASCII, 9600 Bd, 8N1. Command syntax: "[access code] <COMMAND> [args]" + LF.
+Read-only queries (STATE, PGSTATE, PRFSTATE, FLAGS, VER) need no access code
+and are sent without it, so they leave no "code accepted" entry in the panel
+event log. The code is only prefixed to actions (SET, SETP, UNSET, PGON, PGOFF).
+
+The port may be a local serial device or any pyserial URL, e.g.
+"socket://192.168.1.50:4196" for an RS-485 to Ethernet converter in
+transparent (raw TCP) mode.
 The module pushes state changes spontaneously (unless Passive mode is
 enabled in F-Link) and answers queries (STATE, PGSTATE, PRFSTATE, ...).
 
@@ -34,6 +41,17 @@ MAX_BUFFER_BYTES = 4096
 RESYNC_INTERVAL_S = 300.0
 # Gap between queued queries so each response can finish streaming first.
 QUERY_GAP_S = 2.0
+# Queries sent in this order after (re)connecting and at every resync.
+RESYNC_QUERIES = ("STATE", "PGSTATE", "PRFSTATE", "FLAGS")
+# Commands that need no access code (reads). Everything else gets the code.
+QUERY_COMMANDS = {"STATE", "PGSTATE", "PRFSTATE", "FLAGS", "VER", "HELP"}
+# The module is considered alive while it sent anything within this window.
+# With "Confirmed connection" enabled in F-Link it sends OK about every 10 s;
+# PRFSTATE is broadcast every few seconds unless Passive mode is on.
+LIVENESS_TIMEOUT_S = 60.0
+# After this much silence the link is closed and reopened (recovers half-open
+# TCP connections to network converters).
+SILENCE_RECONNECT_S = 180.0
 
 SECTION_STATES = {
     "READY",
@@ -68,6 +86,21 @@ def _to_int(token: str) -> int | None:
         return None
 
 
+def open_port(port: str, timeout: float, write_timeout: float) -> serial.SerialBase:
+    """Open a serial device or a pyserial URL (socket://host:port, rfc2217://...)."""
+    kwargs = dict(
+        baudrate=BAUDRATE,
+        bytesize=serial.EIGHTBITS,
+        parity=serial.PARITY_NONE,
+        stopbits=serial.STOPBITS_ONE,
+        timeout=timeout,
+        write_timeout=write_timeout,
+    )
+    if "://" in port:
+        return serial.serial_for_url(port, **kwargs)
+    return serial.Serial(port=port, **kwargs)
+
+
 def _decode_prfstate(hex_str: str) -> set[int] | None:
     """Decode a PRFSTATE hex bitmap into the set of active peripheral numbers.
 
@@ -98,12 +131,16 @@ class JaRs485Client(threading.Thread):
         access_code: str,
         on_update: Callable[[], None] | None = None,
         on_event: Callable[[dict], None] | None = None,
+        resync_interval: float = RESYNC_INTERVAL_S,
     ) -> None:
         super().__init__(daemon=True, name=f"JA-RS485 {port}")
         self._port = port
         self._access_code = access_code
         self._on_update = on_update
         self._on_event = on_event
+        self._resync_interval = max(60.0, float(resync_interval))
+        self._last_rx = 0.0
+        self._alive_reported = False
         self._pending: list[tuple[float, str]] = []
         self._last_resync = 0.0
         self._recent_lines: deque[str] = deque(maxlen=RECENT_LINES_KEPT)
@@ -128,6 +165,20 @@ class JaRs485Client(threading.Thread):
     @property
     def connected(self) -> bool:
         return self._connected
+
+    @property
+    def alive(self) -> bool:
+        """Port open and the JA-121T sent something recently."""
+        return self._connected and (
+            time.monotonic() - self._last_rx < LIVENESS_TIMEOUT_S
+        )
+
+    @property
+    def last_data_age(self) -> int | None:
+        """Seconds since the last byte from the module (None if never)."""
+        if not self._last_rx:
+            return None
+        return int(time.monotonic() - self._last_rx)
 
     @property
     def port(self) -> str:
@@ -175,6 +226,9 @@ class JaRs485Client(threading.Thread):
             return {
                 "port": self._port,
                 "connected": self._connected,
+                "alive": self.alive,
+                "last_data_age_s": self.last_data_age,
+                "resync_interval_s": self._resync_interval,
                 "sections": {str(k): v for k, v in sorted(self._sections.items())},
                 "section_flags": {
                     str(k): sorted(v)
@@ -196,7 +250,7 @@ class JaRs485Client(threading.Thread):
     # ------------------------------------------------------------------
 
     def send_command(self, command: str) -> None:
-        """Send a command (without the access code prefix).
+        """Send a command; the access code is prefixed only to actions.
 
         Raises ConnectionError if the serial link is down. The command
         string must be built from validated values only — callers are
@@ -205,7 +259,10 @@ class JaRs485Client(threading.Thread):
         ser = self._serial
         if not self._connected or ser is None:
             raise ConnectionError(f"Not connected to JA-121T on {self._port}")
-        data = f"{self._access_code} {command}\n".encode("ascii")
+        if command.split(" ", 1)[0] in QUERY_COMMANDS:
+            data = f"{command}\n".encode("ascii")
+        else:
+            data = f"{self._access_code} {command}\n".encode("ascii")
         try:
             with self._write_lock:
                 ser.write(data)
@@ -249,15 +306,7 @@ class JaRs485Client(threading.Thread):
 
     def _open(self) -> bool:
         try:
-            self._serial = serial.Serial(
-                port=self._port,
-                baudrate=BAUDRATE,
-                bytesize=serial.EIGHTBITS,
-                parity=serial.PARITY_NONE,
-                stopbits=serial.STOPBITS_ONE,
-                timeout=READ_TIMEOUT_S,
-                write_timeout=WRITE_TIMEOUT_S,
-            )
+            self._serial = open_port(self._port, READ_TIMEOUT_S, WRITE_TIMEOUT_S)
         except (serial.SerialException, OSError, ValueError) as err:
             if not self._connect_error_logged:
                 _LOGGER.warning(
@@ -267,6 +316,7 @@ class JaRs485Client(threading.Thread):
             return False
         self._connect_error_logged = False
         self._connected = True
+        self._last_rx = time.monotonic()  # grace period until the first line
         _LOGGER.info("Connected to JA-121T on %s", self._port)
         self._notify()
         return True
@@ -299,33 +349,48 @@ class JaRs485Client(threading.Thread):
                 pass
         now = time.monotonic()
         self._pending = [
-            (now + 0.5, "STATE"),
-            (now + 0.5 + QUERY_GAP_S, "PGSTATE"),
-            (now + 0.5 + 2 * QUERY_GAP_S, "PRFSTATE"),
+            (now + 0.5 + i * QUERY_GAP_S, command)
+            for i, command in enumerate(RESYNC_QUERIES)
         ]
         self._last_resync = now
 
-    def _process_timers(self) -> None:
-        """Dispatch due queued queries and the periodic resync."""
+    def _process_timers(self) -> bool:
+        """Dispatch queued queries and the resync; False = reconnect needed."""
         now = time.monotonic()
+        alive = self.alive
+        if alive != self._alive_reported:
+            self._alive_reported = alive
+            if not alive:
+                _LOGGER.warning(
+                    "No data from JA-121T on %s for %.0f s", self._port, now - self._last_rx
+                )
+            self._notify()
+        if now - self._last_rx >= SILENCE_RECONNECT_S:
+            _LOGGER.warning(
+                "JA-121T on %s silent for %.0f s; reopening the link",
+                self._port,
+                now - self._last_rx,
+            )
+            return False
         while self._pending and self._pending[0][0] <= now:
             _, command = self._pending.pop(0)
             try:
                 self.send_command(command)
             except ConnectionError:
-                return
-        if now - self._last_resync >= RESYNC_INTERVAL_S:
+                return True
+        if now - self._last_resync >= self._resync_interval:
             self._last_resync = now
             self._pending = [
-                (now, "STATE"),
-                (now + QUERY_GAP_S, "PGSTATE"),
-                (now + 2 * QUERY_GAP_S, "PRFSTATE"),
+                (now + i * QUERY_GAP_S, command)
+                for i, command in enumerate(RESYNC_QUERIES)
             ]
+        return True
 
     def _read_loop(self) -> None:
         buffer = bytearray()
         while not self._stop_event.is_set():
-            self._process_timers()
+            if not self._process_timers():
+                return
             ser = self._serial
             if ser is None:
                 return
@@ -343,6 +408,10 @@ class JaRs485Client(threading.Thread):
                 return
             if not data:
                 continue
+            self._last_rx = time.monotonic()
+            if not self._alive_reported:
+                self._alive_reported = True
+                self._notify()
             buffer.extend(data)
             while (idx := buffer.find(b"\n")) != -1:
                 raw_line = bytes(buffer[: idx])
@@ -359,6 +428,8 @@ class JaRs485Client(threading.Thread):
     # ------------------------------------------------------------------
 
     def _handle_line(self, line: str) -> None:
+        if line == "OK":
+            return  # confirmation / heartbeat: liveness only, keep it out of the log
         self._recent_lines.append(f"{_utcnow()} {line}")
         parts = line.split()
         head = parts[0]
@@ -366,8 +437,11 @@ class JaRs485Client(threading.Thread):
         events: list[dict] = []
 
         if head == "OK":
-            _LOGGER.debug("Command confirmed: OK")
+            # Command confirmation or the periodic "Confirmed connection"
+            # heartbeat; either way it only refreshes the liveness timer.
             return
+        if head in ("STATE:", "PGSTATE:", "FLAGS:", "PRFSTATE:"):
+            return  # response header; the data lines follow
         if head.startswith("ERROR"):
             if "NO_ACCESS" in line:
                 _LOGGER.error(
