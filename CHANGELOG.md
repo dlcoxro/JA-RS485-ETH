@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.3-eth.2 (JA-RS485-ETH fork)
+
+- Liveness window tied to the resync interval (interval + 90 s; reconnect after 2 x interval + 90 s) instead of a
+  fixed 60 s / 180 s: the periodic `OK` and spontaneous PRFSTATE lines are not guaranteed, so quiet periods of a few
+  minutes made all entities flap to unavailable.
+
 ## 0.3.3-eth.1 (JA-RS485-ETH fork)
 
 - Port may be a pyserial URL (`socket://IP:port`) for RS-485 to Ethernet converters.

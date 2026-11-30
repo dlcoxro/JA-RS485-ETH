@@ -45,13 +45,13 @@ QUERY_GAP_S = 2.0
 RESYNC_QUERIES = ("STATE", "PGSTATE", "PRFSTATE", "FLAGS")
 # Commands that need no access code (reads). Everything else gets the code.
 QUERY_COMMANDS = {"STATE", "PGSTATE", "PRFSTATE", "FLAGS", "VER", "HELP"}
-# The module is considered alive while it sent anything within this window.
-# With "Confirmed connection" enabled in F-Link it sends OK about every 10 s;
-# PRFSTATE is broadcast every few seconds unless Passive mode is on.
-LIVENESS_TIMEOUT_S = 60.0
-# After this much silence the link is closed and reopened (recovers half-open
-# TCP connections to network converters).
-SILENCE_RECONNECT_S = 180.0
+# The module is considered alive while it sent anything within the resync
+# interval plus this margin: the resync queries always get an answer, while the
+# periodic OK ("Confirmed connection" in F-Link) and spontaneous PRFSTATE lines
+# are not guaranteed, so quiet periods of several minutes are normal.
+LIVENESS_MARGIN_S = 90.0
+# After two resync intervals plus the margin without any data the link is closed
+# and reopened (recovers half-open TCP connections to network converters).
 
 SECTION_STATES = {
     "READY",
@@ -139,6 +139,8 @@ class JaRs485Client(threading.Thread):
         self._on_update = on_update
         self._on_event = on_event
         self._resync_interval = max(60.0, float(resync_interval))
+        self._liveness_timeout = self._resync_interval + LIVENESS_MARGIN_S
+        self._silence_reconnect = 2 * self._resync_interval + LIVENESS_MARGIN_S
         self._last_rx = 0.0
         self._alive_reported = False
         self._pending: list[tuple[float, str]] = []
@@ -170,7 +172,7 @@ class JaRs485Client(threading.Thread):
     def alive(self) -> bool:
         """Port open and the JA-121T sent something recently."""
         return self._connected and (
-            time.monotonic() - self._last_rx < LIVENESS_TIMEOUT_S
+            time.monotonic() - self._last_rx < self._liveness_timeout
         )
 
     @property
@@ -365,7 +367,7 @@ class JaRs485Client(threading.Thread):
                     "No data from JA-121T on %s for %.0f s", self._port, now - self._last_rx
                 )
             self._notify()
-        if now - self._last_rx >= SILENCE_RECONNECT_S:
+        if now - self._last_rx >= self._silence_reconnect:
             _LOGGER.warning(
                 "JA-121T on %s silent for %.0f s; reopening the link",
                 self._port,

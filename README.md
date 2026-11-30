@@ -13,8 +13,10 @@
 >   adds one, ~288 a day at the default interval). The code is used only for SET / SETP / UNSET / PGON / PGOFF.
 >   Setup checks the connection without the code; the code itself is checked by the panel on the first action.
 > - **Connection = the module is talking:** the bus connection sensor and entity availability follow the data the
->   JA-121T sends (its periodic `OK` with "Confirmed connection" enabled in F-Link, PRFSTATE broadcasts), not just an
->   open port or TCP socket. After 180 s of silence the link is reopened (recovers half-open TCP connections).
+>   JA-121T sends (answers to the resync queries, its periodic `OK` with "Confirmed connection" enabled in F-Link,
+>   PRFSTATE broadcasts), not just an open port or TCP socket: alive while data arrived within the resync interval
+>   plus 90 s. After two resync intervals plus 90 s of silence the link is reopened (recovers half-open TCP
+>   connections).
 > - **FLAGS** is queried after connecting and at every resync, so an alarm already active is picked up.
 > - **Resync interval** (1-30 min, default 5) in the options. Keep it shorter than the JA-121T fault period in F-Link.
 > - Integration domain `ja_rs485_eth` (events `ja_rs485_eth_alarm`), so it can be installed next to the original.
