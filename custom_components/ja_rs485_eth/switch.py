@@ -31,6 +31,10 @@ async def async_setup_entry(
 
     @callback
     def _sync_entities() -> None:
+        if client.closing:
+            # Entry is unloading: the old listener may still fire with the new
+            # options and would add duplicates of the entities the reload creates.
+            return
         new = [
             JaPgSwitch(client, entry, pg_id)
             for pg_id in client.get_pg_ids()

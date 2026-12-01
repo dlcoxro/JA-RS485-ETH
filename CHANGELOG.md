@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.3-eth.3 (JA-RS485-ETH fork)
+
+- No duplicate entities on an options reload. The platform listeners are removed only after `async_unload_entry`
+  returns, while the reader thread keeps signalling updates; the old listeners saw the new options (e.g. a PG just
+  made impulse) and added the entities the new setup adds again ("does not generate unique IDs ... already exists").
+  The client is now marked as closing before the platforms unload, and the sync callbacks stop adding entities.
+
 ## 0.3.3-eth.2 (JA-RS485-ETH fork)
 
 - Liveness window tied to the resync interval (interval + 90 s; reconnect after 2 x interval + 90 s) instead of a

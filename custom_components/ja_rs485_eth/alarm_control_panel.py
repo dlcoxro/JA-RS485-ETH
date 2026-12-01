@@ -43,6 +43,10 @@ async def async_setup_entry(
 
     @callback
     def _sync_entities() -> None:
+        if client.closing:
+            # Entry is unloading: the old listener may still fire with the new
+            # options and would add duplicates of the entities the reload creates.
+            return
         # Sections reported as OFF are disabled in the panel configuration —
         # don't create entities for them (they appear later if ever enabled).
         new = [

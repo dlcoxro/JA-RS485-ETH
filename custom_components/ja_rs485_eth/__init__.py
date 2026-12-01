@@ -150,9 +150,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    # The dispatcher listeners of the platforms are removed only after this
+    # function returns; until then the reader thread keeps signalling updates.
+    # On an options reload the old listeners would see the new options and add
+    # entities the new setup adds again ("does not generate unique IDs").
+    client: JaRs485Client = hass.data[DOMAIN][entry.entry_id]
+    client.closing = True
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not unload_ok:
+        client.closing = False
     if unload_ok:
-        client: JaRs485Client = hass.data[DOMAIN].pop(entry.entry_id)
+        hass.data[DOMAIN].pop(entry.entry_id)
         await hass.async_add_executor_job(client.stop)
         if not hass.data[DOMAIN]:
             for service in ALL_SERVICES:

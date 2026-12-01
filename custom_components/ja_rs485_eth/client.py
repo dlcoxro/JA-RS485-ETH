@@ -151,6 +151,9 @@ class JaRs485Client(threading.Thread):
         self._write_lock = threading.Lock()
         self._state_lock = threading.Lock()
         self._stop_event = threading.Event()
+        # Set by async_unload_entry before the platforms unload; entity sync
+        # callbacks stop adding entities from then on.
+        self.closing = False
         self._connected = False
         self._connect_error_logged = False
         self._sections: dict[int, str] = {}

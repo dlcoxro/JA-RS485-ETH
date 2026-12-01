@@ -35,6 +35,10 @@ async def async_setup_entry(
 
     @callback
     def _sync_entities() -> None:
+        if client.closing:
+            # Entry is unloading: the old listener may still fire with the new
+            # options and would add duplicates of the entities the reload creates.
+            return
         # Explicit selection wins; otherwise auto-discover ever-active positions.
         wanted = explicit if explicit else client.get_peripheral_ids()
         new = [
